@@ -13,6 +13,19 @@ spec:
     type: DirectoryOrCreate
 ---
 apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  volumeName: pv-postgres
+---
+apiVersion: v1
 kind: PersistentVolume
 metadata:
   name: pv-redmine-files
@@ -25,3 +38,16 @@ spec:
   hostPath:
     path: /mnt/k8s-data/redmine-files
     type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redmine-files
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  volumeName: pv-redmine-files
