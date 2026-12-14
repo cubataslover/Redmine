@@ -38,7 +38,7 @@ spec:
             - name: DB_NAME
               value: redmine
             - name: DB_PASS
-              value: contraseñasegura
+              value: contrasenasegura
           volumeMounts:
             - mountPath: /home/redmine/data
               name: redmine-files
