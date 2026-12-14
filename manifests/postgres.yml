@@ -32,7 +32,7 @@ spec:
             - name: POSTGRES_USER
               value: redmine
             - name: POSTGRES_PASSWORD
-              value: contraseñasegura
+              value: contrasenasegura
           volumeMounts:
             - mountPath: /var/lib/postgresql/data
               name: postgres
