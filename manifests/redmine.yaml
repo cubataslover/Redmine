@@ -1,203 +1,170 @@
 apiVersion: v1
 kind: PersistentVolume
 metadata:
-  name: pv-postgres
+  name: pv-mysql
 spec:
   capacity:
-    storage: 10Gi
+    storage: 50Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
-  storageClassName: manual
   hostPath:
-    path: /mnt/k8s-data/postgres
+    path: /mnt/k8s-data/mysql
     type: DirectoryOrCreate
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: postgres
+  name: mysql
   namespace: default
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: manual
   resources:
     requests:
-      storage: 10Gi
-  volumeName: pv-postgres
+      storage: 50Gi
+  volumeName: pv-mysql
 ---
 apiVersion: v1
 kind: PersistentVolume
 metadata:
-  name: pv-redmine-files
+  name: pv-wordpress
 spec:
   capacity:
-    storage: 10Gi
+    storage: 100Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
-  storageClassName: manual
   hostPath:
-    path: /mnt/k8s-data/redmine-files
+    path: /mnt/k8s-data/wordpress
     type: DirectoryOrCreate
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: redmine-files
+  name: wordpress
   namespace: default
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: manual
   resources:
     requests:
-      storage: 10Gi
-  volumeName: pv-redmine-files
+      storage: 100Gi
+  volumeName: pv-wordpress
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: postgres
+  name: mysql
   namespace: default
   labels:
-    app.kubernetes.io/name: postgres
+    app.kubernetes.io/name: mysql
 spec:
-  replicas: 1
   strategy:
     type: Recreate
+  replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: postgres
+      app.kubernetes.io/name: mysql
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: postgres
+        app.kubernetes.io/name: mysql
     spec:
       containers:
-        - name: postgres
-          image: postgres:19.0
+        - name: mysql
+          image: mysql:8.4
           ports:
-            - containerPort: 5432
-              name: postgres
+            - containerPort: 3306
+              name: mysql
           env:
-            - name: POSTGRES_DB
-              value: redmine
-            - name: POSTGRES_USER
-              value: redmine
-            - name: POSTGRES_PASSWORD
+            - name: MYSQL_DATABASE
+              value: wordpress
+            - name: MYSQL_USER
+              value: wordpress
+            - name: MYSQL_PASSWORD
               value: contrasenasegura
-            - name: PGDATA
-              value: /var/lib/postgresql/data/pgdata
+            - name: MYSQL_RANDOM_ROOT_PASSWORD
+              value: "1"
           volumeMounts:
-            - name: postgres
-              mountPath: /var/lib/postgresql/data
+            - name: mysql
+              mountPath: /var/lib/mysql
       volumes:
-        - name: postgres
+        - name: mysql
           persistentVolumeClaim:
-            claimName: postgres
+            claimName: mysql
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: postgres
+  name: mysql
   namespace: default
   labels:
-    app.kubernetes.io/name: postgres
+    app.kubernetes.io/name: mysql
 spec:
   type: ClusterIP
   selector:
-    app.kubernetes.io/name: postgres
+    app.kubernetes.io/name: mysql
   ports:
-    - name: postgres
-      port: 5432
-      targetPort: 5432
+    - name: mysql
+      port: 3306
+      targetPort: 3306
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: redmine
+  name: wordpress
   namespace: default
   labels:
-    app.kubernetes.io/name: redmine
+    app.kubernetes.io/name: wordpress
 spec:
-  replicas: 1
   strategy:
     type: Recreate
+  replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: redmine
+      app.kubernetes.io/name: wordpress
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: redmine
+        app.kubernetes.io/name: wordpress
     spec:
-      initContainers:
-        - name: redmine-db-init
-          image: redmine:latest
-          env:
-            - name: REDMINE_DB_POSTGRES
-              value: postgres
-            - name: REDMINE_DB_PORT
-              value: "5432"
-            - name: REDMINE_DB_DATABASE
-              value: redmine
-            - name: REDMINE_DB_USERNAME
-              value: redmine
-            - name: REDMINE_DB_PASSWORD
-              value: contrasenasegura
-            - name: REDMINE_LANG
-              value: es
-          command:
-            - /bin/sh
-            - -c
-            - |
-              set -e
-              until pg_isready -h "$REDMINE_DB_POSTGRES" -p "$REDMINE_DB_PORT" -U "$REDMINE_DB_USERNAME" -d "$REDMINE_DB_DATABASE" >/dev/null 2>&1; do
-                sleep 2
-              done
-              bundle exec rake db:migrate RAILS_ENV=production
-              HAS_USERS=$(bundle exec rails runner "puts User.count" RAILS_ENV=production 2>/dev/null || echo "0")
-              if [ "$HAS_USERS" = "0" ]; then
-                bundle exec rake redmine:load_default_data RAILS_ENV=production
-              fi
       containers:
-        - name: redmine
-          image: redmine:latest
+        - name: wordpress
+          image: wordpress:7.2.0
           ports:
-            - containerPort: 3000
+            - containerPort: 80
               name: http
           env:
-            - name: REDMINE_DB_POSTGRES
-              value: postgres
-            - name: REDMINE_DB_DATABASE
-              value: redmine
-            - name: REDMINE_DB_USERNAME
-              value: redmine
-            - name: REDMINE_DB_PASSWORD
+            - name: WORDPRESS_DB_HOST
+              value: mysql
+            - name: WORDPRESS_DB_USER
+              value: wordpress
+            - name: WORDPRESS_DB_PASSWORD
               value: contrasenasegura
+            - name: WORDPRESS_DB_NAME
+              value: wordpress
           volumeMounts:
-            - name: redmine-files
-              mountPath: /usr/src/redmine/files
+            - name: wordpress
+              mountPath: /var/www/html
       volumes:
-        - name: redmine-files
+        - name: wordpress
           persistentVolumeClaim:
-            claimName: redmine-files
+            claimName: wordpress
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: redmine
+  name: wordpress
   namespace: default
   labels:
-    app.kubernetes.io/name: redmine
+    app.kubernetes.io/name: wordpress
 spec:
   type: NodePort
   selector:
-    app.kubernetes.io/name: redmine
+    app.kubernetes.io/name: wordpress
   ports:
     - name: http
       port: 80
-      targetPort: 3000
-      nodePort: 30080
+      targetPort: 80
+      nodePort: 30081
